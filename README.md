@@ -8,6 +8,19 @@ Standalone ElizaOS plugin providing trust scoring, wallet verification, and comp
 npm install github:FluxNimbusAi/plugin-tandahbs-trust-guard
 ```
 
+### Hardened HTTPS Release Tarball (v3.6.2)
+
+For verified integrity installs via the v3.6.2 release tarball:
+
+```bash
+curl -fsSL https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard/releases/download/v3.6.2/tandabill-plugin-tandahbs-trust-guard-3.6.2.tgz -o tandabill-plugin-tandahbs-trust-guard-3.6.2.tgz
+sha256sum tandabill-plugin-tandahbs-trust-guard-3.6.2.tgz
+# Expected: da5d5a5789f734a5bed3a07f221ff8737f734906fd4824fa218c8b6043e1e667
+npm install ./tandabill-plugin-tandahbs-trust-guard-3.6.2.tgz
+```
+
+Previous release v3.6.1 SHA-256: eb42f142b2faeef78db1e470c425fed16b7b5d8a0dfce1dba497fa23e3fdb179
+
 ## Configuration
 
 The plugin operates with default settings optimized for production use. To disable MCP endpoint integration, set the environment variable:
@@ -42,7 +55,7 @@ This plugin implements the standard Eliza plugin interface with:
 
 ## Registry Entry
 
-Pre-staged registry configuration available at: `registry/elizaos-registry-entry.json`
+Pre-staged registry configuration available at: `registry/eliza-v2-curated-catalog-entry.json`
 
 This file contains the canonical plugin metadata for ElizaOS marketplace submission.
 
@@ -54,7 +67,7 @@ Run the test suite:
 node --test test/plugin.test.mjs
 ```
 
-All 42 tests should pass, covering unit tests, integration tests, and end-to-end validation scenarios.
+All 46 tests should pass, covering unit tests, integration tests, and end-to-end validation scenarios.
 
 ## License
 

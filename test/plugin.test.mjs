@@ -653,4 +653,24 @@ describe("plugin-tandahbs-trust-guard v3.6.2", () => {
         assert.ok(result.errors.some(e => e.includes("Recovered signer does not match attester")));
     });
 
+
+test('catalog entry schema validation', async () => {
+    const fs = await import('node:fs');
+    const catalogPath = new URL('../registry/eliza-v2-curated-catalog-entry.json', import.meta.url);
+    const raw = fs.readFileSync(catalogPath, 'utf8');
+    const catalog = JSON.parse(raw);
+    
+    assert.ok(catalog.id === 'tandahbs-trust-guard');
+    assert.ok(catalog.version === '3.6.2');
+    assert.ok(catalog.source === 'store');
+    assert.ok(catalog.kind === 'plugin');
+    assert.ok(catalog.subtype === 'blockchain');
+    
+    // Required schema.vibe keys
+    const requiredKeys = ['id','name','description','npmName','version','releaseStream','source','tags','config','render','resources','dependsOn','channels','shortIds','kind','subtype'];
+    for (const key of requiredKeys) {
+        assert.ok(Object.prototype.hasOwnProperty.call(catalog, key), `Missing required key: ${key}`);
+    }
+});
+
 });

@@ -1,0 +1,59 @@
+{
+  "id": "tandahbs-trust-guard",
+  "name": "TandaHBS Trust Guard",
+  "description": "Zero-dependency TandaHBS wallet trust hygiene and EIP-712 TrustAttestationV2/v4 x402 lease verifier across 6 chains and 7 canonical assets.",
+  "npmName": "@tandabill/plugin-tandahbs-trust-guard",
+  "version": "3.6.2",
+  "releaseStream": "latest",
+  "source": "store",
+  "tags": [
+    "trust",
+    "x402",
+    "erc8004",
+    "mcp",
+    "worldchain",
+    "base",
+    "usdc",
+    "security"
+  ],
+  "config": [
+    {
+      "name": "TANDAHBS_MCP_URL",
+      "label": "TandaHBS MCP URL",
+      "type": "url",
+      "required": false,
+      "default": "https://fluxnimbusai.com/mcp"
+    },
+    {
+      "name": "ELIZA_TANDAHBS_DISABLE_MCP",
+      "label": "Disable Remote MCP",
+      "type": "boolean",
+      "required": false,
+      "default": false
+    }
+  ],
+  "render": {
+    "visible": true,
+    "pinTo": [],
+    "style": "card",
+    "icon": "ShieldCheck",
+    "group": "blockchain",
+    "groupOrder": 5,
+    "actions": [
+      "enable",
+      "configure"
+    ]
+  },
+  "resources": {
+    "homepage": "https://fluxnimbusai.com/trust/",
+    "repository": "https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard",
+    "setupGuideUrl": "https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard#readme"
+  },
+  "dependsOn": [],
+  "channels": [],
+  "shortIds": [
+    "tandahbs"
+  ],
+  "kind": "plugin",
+  "subtype": "blockchain"
+}

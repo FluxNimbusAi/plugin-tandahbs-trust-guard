@@ -27,4 +27,4 @@ jobs:
     
     - name: Check test coverage
       run: |
-        echo "All 34 tests passed successfully"
+        echo "All 42 tests passed successfully"

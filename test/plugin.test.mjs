@@ -18,14 +18,14 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-describe("plugin-tandahbs-trust-guard v3.6.1", () => {
+describe("plugin-tandahbs-trust-guard v3.6.2", () => {
     
     // === Basic exports and structure ===
     
     test("exports createElizaTandaTrustPlugin factory", () => {
         const plugin = createElizaTandaTrustPlugin({});
         assert.equal(plugin.name, "plugin-tandahbs-trust-guard");
-        assert.equal(plugin.version, "3.6.1");
+        assert.equal(plugin.version, "3.6.2");
     });
     
     test("supports 6 eip155 networks", () => {
@@ -402,7 +402,7 @@ describe("plugin-tandahbs-trust-guard v3.6.1", () => {
     test("accepts injected fetchFn without error", () => {
         const mockFetch = async (url) => ({ status: 200, ok: true });
         const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
-        assert.equal(plugin.version, "3.6.1");
+        assert.equal(plugin.version, "3.6.2");
     });
     
     // === Law S0 dash check ===
@@ -433,4 +433,136 @@ describe("plugin-tandahbs-trust-guard v3.6.1", () => {
             }
         }
     });
+
+    // === Security regression tests (v3.6.2) ===
+    
+    test("null domain does not throw", async () => {
+        const plugin = createElizaTandaTrustPlugin({});
+        const result = await plugin.verifyTrustAttestation({ domain: null }, { remoteVerify: false });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("Domain must be present")));
+    });
+    
+    test("missing asset.address does not throw", async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: { name: "TandaHBS Trust Bureau", version: "4", chainId: 480 },
+            asset: { network: "eip155:480", symbol: "USDC" }, // missing address
+            attester: "0x9a59fd7274084429fa11ea5575c509a7682062b3",
+            issuedAt: nowSec - 100,
+            expiresAt: nowSec + 200,
+            signature: "0x" + "a".repeat(130)
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("canonical") || e.includes("bridged")));
+    });
+    
+    test("missing issuedAt fails validation", async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: { name: "TandaHBS Trust Bureau", version: "4", chainId: 480 },
+            asset: { network: "eip155:480", symbol: "USDC", address: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1" },
+            attester: "0x9a59fd7274084429fa11ea5575c509a7682062b3",
+            // missing issuedAt
+            expiresAt: nowSec + 200,
+            signature: "0x" + "a".repeat(130)
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("finite numbers")));
+    });
+    
+    test("future issuedAt fails validation", async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: { name: "TandaHBS Trust Bureau", version: "4", chainId: 480 },
+            asset: { network: "eip155:480", symbol: "USDC", address: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1" },
+            attester: "0x9a59fd7274084429fa11ea5575c509a7682062b3",
+            issuedAt: nowSec + 1000, // future
+            expiresAt: nowSec + 1200,
+            signature: "0x" + "a".repeat(130)
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("future")));
+    });
+    
+    test("remoteVerify false with fabricated signature fails", async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: { name: "TandaHBS Trust Bureau", version: "4", chainId: 480 },
+            asset: { network: "eip155:480", symbol: "USDC", address: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1" },
+            attester: "0x9a59fd7274084429fa11ea5575c509a7682062b3",
+            issuedAt: nowSec - 100,
+            expiresAt: nowSec + 200,
+            signature: "0x" + "b".repeat(130) // fabricated
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("Unverified")));
+    });
+    
+    test("remote result {} without valid true fails", async () => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const mockFetch = async (url, options) => ({
+            ok: true,
+            status: 200,
+            json: async () => ({ result: {} }) // empty result, no valid field
+        });
+        
+        const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
+        const envelope = {
+            domain: { name: "TandaHBS Trust Bureau", version: "4", chainId: 480 },
+            asset: { network: "eip155:480", symbol: "USDC", address: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1" },
+            attester: "0x9a59fd7274084429fa11ea5575c509a7682062b3",
+            issuedAt: nowSec - 100,
+            expiresAt: nowSec + 200,
+            signature: "0x" + "a".repeat(130)
+        };
+        const result = await plugin.verifyTrustAttestation(envelope);
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("valid must be explicitly true")));
+    });
+    
+    test("VERIFY_TANDAHBS_X402_LEASE rejects bare expiresAt object", async () => {
+        const plugin = createElizaTandaTrustPlugin({});
+        const leaseAction = plugin.actions.find(a => a.name === "VERIFY_TANDAHBS_X402_LEASE");
+        const ctx = { params: { lease: { expiresAt: Date.now() + 60000 } } };
+        const result = await leaseAction.handler(ctx);
+        assert.equal(result.valid, false);
+        assert.ok(result.reason.includes("Domain must be present") || result.reason.includes("finite numbers") || result.reason.includes("issuedAt"));
+    });
+    
+    test("checkWalletHygiene parses structuredContent", async () => {
+        const mockFetch = async (url, options) => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                result: {
+                    structuredContent: {
+                        score100: 90,
+                        band: "healthy",
+                        quarantined: false,
+                        effectiveCapUsdc: 2000,
+                        allowPayment: true,
+                        refusalReason: null
+                    }
+                }
+            })
+        });
+        
+        const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
+        const result = await plugin.checkWalletHygiene("0xtest");
+        
+        assert.equal(result.ok, true);
+        assert.equal(result.score100, 90);
+        assert.equal(result.band, "healthy");
+        assert.equal(result.allowPayment, true);
+    });
+
 });

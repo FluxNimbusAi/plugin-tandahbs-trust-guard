@@ -54,7 +54,7 @@ Run the test suite:
 node --test test/plugin.test.mjs
 ```
 
-All 34 tests should pass, covering unit tests, integration tests, and end-to-end validation scenarios.
+All 42 tests should pass, covering unit tests, integration tests, and end-to-end validation scenarios.
 
 ## License
 

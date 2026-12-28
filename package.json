@@ -1,0 +1,32 @@
+{
+  "name": "@tandabill/plugin-tandahbs-trust-guard",
+  "version": "3.6.1",
+  "type": "module",
+  "description": "TandaHBS Trust Guard v3.6.1 standalone ElizaOS plugin: 12 zero-key MCP tools, 6-chain x402 lease verifier, zero runtime dependencies.",
+  "main": "src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard.git"
+  },
+  "sideEffects": false,
+  "dependencies": {},
+  "peerDependencies": {
+    "@elizaos/core": "*"
+  },
+  "peerDependenciesMeta": {
+    "@elizaos/core": {
+      "optional": true
+    }
+  }
+}

@@ -1090,12 +1090,17 @@ export function computeCovenantPayeePermitDigest(domain, message) {
 // Verify covenant pay-to binding against ratified signers or active covenant
 export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opts = {}) {
     try {
+        // Support both flat and nested asset fields (x402 format)
+        const net = acceptEntry?.network || acceptEntry?.asset?.network;
+        const sym = acceptEntry?.symbol || acceptEntry?.asset?.symbol;
+        const addr = acceptEntry?.address || acceptEntry?.asset?.address;
+        
         // Validate canonical asset match
-        if (!isValidCanonicalAsset(acceptEntry.asset?.network, acceptEntry.asset?.symbol, acceptEntry.asset?.address)) {
+        if (!isValidCanonicalAsset(net, sym, addr)) {
             return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
         }
         
-        // Check payTo exists
+        // Check payTo exists and is not rejected
         const payTo = acceptEntry.payTo;
         
         if (!payTo || typeof payTo !== "string") {
@@ -1118,7 +1123,7 @@ export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opt
         }
         
         // Post-deploy: check WLD covenant on chain 480
-        if (acceptEntry.asset.network === "eip155:480" && acceptEntry.asset.symbol === "WLD") {
+        if (net === "eip155:480" && sym === "WLD") {
             if (payTo.toLowerCase() !== activeCovenant) {
                 return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
             }
@@ -1126,7 +1131,7 @@ export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opt
         }
         
         // Post-deploy: check USDC covenant permit
-        if (acceptEntry.asset.symbol === "USDC") {
+        if (sym === "USDC") {
             const permit = acceptEntry.extra?.tandahbs?.covenant_payee_permit;
             
             if (!permit || typeof permit !== "object") {
@@ -1162,7 +1167,7 @@ export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opt
                 name: "TandaCovenantBinding",
                 version: "1",
                 chainId: 480,
-                verifyingContract: "0x0000000000000000000000000000000000000480"
+                verifyingContract: activeCovenant
             };
             
             const digest = computeCovenantPayeePermitDigest(domain, msg);
@@ -1182,6 +1187,11 @@ export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opt
             const recoveredSigner = ecrecover(new Uint8Array(Buffer.from(digest.slice(2), "hex")), r, s, v);
             
             if (!recoveredSigner) {
+                return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            
+            // Reject recovered signer matching any rejected attester prefix (case-insensitive)
+            if (isRejectedAttester(recoveredSigner)) {
                 return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
             }
             

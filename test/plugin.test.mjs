@@ -9,6 +9,8 @@ import {
     validateNetwork, 
     createSessionLease, 
     computeTrustScore,
+    keccak256,
+    recoverTrustAttestationV2Signer,
     RATIFIED_ATTESTERS,
     REJECTED_ATTESTER_PREFIXES
 } from "../src/index.mjs";
@@ -411,8 +413,8 @@ describe("plugin-tandahbs-trust-guard v3.6.2", () => {
         const readmePath = join(__dirname, "..", "README.md");
         const content = readFileSync(readmePath, "utf-8");
         
-        // Check for em dash (U+2014), en dash (U+2013), and spaced hyphen (- )
-        // Note: double hyphens are allowed in code blocks and CLI commands like --flag
+        // Check for em dash (U+2014), en dash (U+2013), and spaced hyphen (: )
+        // Note: double hyphens are allowed in code blocks and CLI commands like: : flag
         const bannedInProse = [/\u2014/, /\u2013/, / - /];
         
         for (const pattern of bannedInProse) {
@@ -563,6 +565,92 @@ describe("plugin-tandahbs-trust-guard v3.6.2", () => {
         assert.equal(result.score100, 90);
         assert.equal(result.band, "healthy");
         assert.equal(result.allowPayment, true);
+    });
+
+    // === EIP: 712 ecrecover regression tests (v3.6.2) ===
+
+    test("recoverTrustAttestationV2Signer recovers live TrustAttestationV2/v4 signer", () => {
+        const envelope = {
+            domain: {
+                name: "TrustAttestationV2",
+                version: "4",
+                chainId: 480,
+                verifyingContract: "0x0000000000000000000000000000000000000480"
+            },
+            message: {
+                wallet: "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+                sponsorCommitment: "0x" + "4".repeat(64),
+                agentCardHash: "0x" + "0".repeat(64),
+                delegationDepth: 1,
+                taskNonce: "0x" + "5".repeat(64),
+                verifiedFloorBp: 5970,
+                leaseSliceUsdcMicros: "1000000",
+                iat: 1798477377,
+                exp: 1798477437,
+                policyHash: "0x1a36eef1bbff87463f9853de058ff32b586ba5e9c02a386cf9f45507d2f07992"
+            },
+            signature: "0x9e402503161ab5b4469e3b597dd1a4cbdaa3fda6837edcd8e1c96a9578d04b4e58fc0f4e9f4a1fed3b1fa34e892ca5dd4d35e5cd278e16985b60db2c4fe346d41c"
+        };
+        const recovered = recoverTrustAttestationV2Signer(envelope);
+        assert.equal(recovered, "0x9a59fd7274084429fa11ea5575c509a7682062b3");
+    });
+
+    test("verifyTrustAttestation valid live vector with remoteVerify false returns valid true", async () => {
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: {
+                name: "TrustAttestationV2",
+                version: "4",
+                chainId: 480,
+                verifyingContract: "0x0000000000000000000000000000000000000480"
+            },
+            message: {
+                wallet: "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+                sponsorCommitment: "0x" + "4".repeat(64),
+                agentCardHash: "0x" + "0".repeat(64),
+                delegationDepth: 1,
+                taskNonce: "0x" + "5".repeat(64),
+                verifiedFloorBp: 5970,
+                leaseSliceUsdcMicros: "1000000",
+                iat: 1798477377,
+                exp: 1798477437,
+                policyHash: "0x1a36eef1bbff87463f9853de058ff32b586ba5e9c02a386cf9f45507d2f07992"
+            },
+            issuer: "0x9a59fD7274084429fA11EA5575C509a7682062B3",
+            signature: "0x9e402503161ab5b4469e3b597dd1a4cbdaa3fda6837edcd8e1c96a9578d04b4e58fc0f4e9f4a1fed3b1fa34e892ca5dd4d35e5cd278e16985b60db2c4fe346d41c"
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false, nowSec: 1798477382 });
+        assert.equal(result.valid, true);
+        assert.equal(result.errors.length, 0);
+    });
+
+    test("verifyTrustAttestation rejects mutated taskNonce hex char", async () => {
+        const plugin = createElizaTandaTrustPlugin({});
+        const envelope = {
+            domain: {
+                name: "TrustAttestationV2",
+                version: "4",
+                chainId: 480,
+                verifyingContract: "0x0000000000000000000000000000000000000480"
+            },
+            message: {
+                wallet: "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+                sponsorCommitment: "0x" + "4".repeat(64),
+                agentCardHash: "0x" + "0".repeat(64),
+                delegationDepth: 1,
+                taskNonce: "0x" + "5".repeat(63) + "6", // mutate last char from 5 to 6
+                verifiedFloorBp: 5970,
+                leaseSliceUsdcMicros: "1000000",
+                iat: 1798477377,
+                exp: 1798477437,
+                policyHash: "0x1a36eef1bbff87463f9853de058ff32b586ba5e9c02a386cf9f45507d2f07992"
+            },
+            issuer: "0x9a59fD7274084429fA11EA5575C509a7682062B3",
+            signature: "0x9e402503161ab5b4469e3b597dd1a4cbdaa3fda6837edcd8e1c96a9578d04b4e58fc0f4e9f4a1fed3b1fa34e892ca5dd4d35e5cd278e16985b60db2c4fe346d41c"
+        };
+        const result = await plugin.verifyTrustAttestation(envelope, { remoteVerify: false, nowSec: 1798477382 });
+        assert.equal(result.valid, false);
+        assert.ok(result.errors.some(e => e.includes("Recovered signer does not match attester")));
     });
 
 });

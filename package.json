@@ -1,8 +1,8 @@
 {
   "name": "@tandabill/plugin-tandahbs-trust-guard",
-  "version": "3.6.1",
+  "version": "3.6.2",
   "type": "module",
-  "description": "TandaHBS Trust Guard v3.6.1 standalone ElizaOS plugin: 12 zero-key MCP tools, 6-chain x402 lease verifier, zero runtime dependencies.",
+  "description": "TandaHBS Trust Guard v3.6.2 standalone ElizaOS plugin: 12 zero-key MCP tools, 6-chain x402 lease verifier, zero runtime dependencies.",
   "main": "src/index.mjs",
   "exports": {
     ".": "./src/index.mjs",

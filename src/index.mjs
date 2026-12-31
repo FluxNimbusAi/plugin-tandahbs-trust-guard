@@ -1,4 +1,4 @@
-// plugin: tandahbs: trust: guard v3.6.3: pure Node 22+ ESM, zero external npm deps
+// plugin: tandahbs: trust: guard v3.6.4: pure Node 22+ ESM, zero external npm deps
 // Whitepaper v3.6: 17 theorems, 50 proofs, KZN: WP27: 001 through KZN: WP27: 017
 // Challenge registry: 22 challenges = 17 KZN: WP27 + 5 KZN: START: 001 through KZN: START: 005
 
@@ -20,8 +20,8 @@ const DEFAULT_MCP_ENDPOINT = "https://fluxnimbusai.com/mcp";
 const THEOREM_COUNT = 17;
 const PROOF_COUNT = 50;
 const CHALLENGE_COUNT = 22; // 17 KZN-WP27-001..017 + 5 KZN-START-001..005
-const VERSION = "3.6.3";
-const TARBALL = "tandabill-plugin-tandahbs-trust-guard-3.6.3.tgz";
+const VERSION = "3.6.4";
+const TARBALL = "tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz";
 
 // Ratified attesters for Epoch: 1
 const RATIFIED_ATTESTERS = Object.freeze([
@@ -637,15 +637,16 @@ export function createElizaTandaTrustPlugin(opts = {}) {
             } else {
                 band = "unknown";
             }
-            const allowPayment = payload?.allowPayment !== undefined
-                ? Boolean(payload.allowPayment)
-                : (!Boolean(payload?.quarantined) && Number(effectiveCapUsdc) > 0);
+            // v3.6.4: quarantine via flag or band, and require positive cap and score
+            // before any payment can pass, regardless of a self reported allowPayment.
+            const isQuarantined = Boolean(payload?.quarantined) || String(payload?.band || "").toLowerCase() === "quarantined";
+            const allowPayment = !isQuarantined && Number(effectiveCapUsdc) > 0 && Number(score100) > 0 && (payload?.allowPayment === undefined ? true : Boolean(payload.allowPayment));
             return {
                 ok: true,
                 address: wallet,
                 score100,
                 band,
-                quarantined: payload?.quarantined || false,
+                quarantined: isQuarantined,
                 effectiveCapUsdc,
                 allowPayment,
                 refusalReason: payload?.refusalReason || null
@@ -703,17 +704,52 @@ export function createElizaTandaTrustPlugin(opts = {}) {
             errors.push("Attester matches rejected prefix (burned/invalid)");
         }
         
-        // Validate canonical asset (reject bridged tokens): allow missing asset if typed message provided
         const hasTypedMessage = envelope.message && typeof envelope.message === "object";
-        if (!hasTypedMessage) {
-            if (!isValidCanonicalAsset(envelope.asset?.network, envelope.asset?.symbol, envelope.asset?.address)) {
+        
+        // v3.6.4: typed envelopes must bind to a real verifying contract address
+        if (hasTypedMessage) {
+            const verifyingContract = envelope.domain.verifyingContract;
+            if (typeof verifyingContract !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(verifyingContract)) {
+                errors.push("domain.verifyingContract must be a 0x address with 40 hex characters");
+            }
+        }
+        
+        // Validate canonical asset (reject bridged tokens) whenever any asset field is
+        // present, even for typed envelopes. Pure TrustAttestationV2 envelopes that
+        // omit asset, network, and tokenAddress stay valid.
+        if (envelope.asset !== undefined || envelope.network !== undefined || envelope.tokenAddress !== undefined) {
+            const net = envelope.asset?.network ?? envelope.network;
+            const sym = envelope.asset?.symbol;
+            const addr = envelope.asset?.address ?? envelope.tokenAddress;
+            if (!isValidCanonicalAsset(net, sym, addr)) {
                 errors.push("Asset is not a canonical x402 asset or is a bridged token");
             }
         }
         
-        // Resolve issuedAt and expiresAt from envelope or message
-        const issuedAt = envelope.issuedAt ?? envelope.message?.iat;
-        const expiresAt = envelope.expiresAt ?? envelope.message?.exp;
+        // Resolve issuedAt and expiresAt. When a typed message is present the signed
+        // message iat and exp are the only trusted source; outer envelope timestamps
+        // must agree with them but never override them.
+        let issuedAt;
+        let expiresAt;
+        if (hasTypedMessage) {
+            issuedAt = Number(envelope.message.iat);
+            expiresAt = Number(envelope.message.exp);
+            if (!Number.isInteger(issuedAt) || issuedAt <= 0) {
+                errors.push("Signed message iat must be a finite positive integer");
+            }
+            if (!Number.isInteger(expiresAt) || expiresAt <= 0) {
+                errors.push("Signed message exp must be a finite positive integer");
+            }
+            if (envelope.issuedAt !== undefined && Number(envelope.issuedAt) !== issuedAt) {
+                errors.push("Outer envelope timestamps disagree with signed message iat/exp");
+            }
+            if (envelope.expiresAt !== undefined && Number(envelope.expiresAt) !== expiresAt) {
+                errors.push("Outer envelope timestamps disagree with signed message iat/exp");
+            }
+        } else {
+            issuedAt = envelope.issuedAt;
+            expiresAt = envelope.expiresAt;
+        }
         
         // Validate finite numeric timestamps
         if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) {
@@ -756,6 +792,36 @@ export function createElizaTandaTrustPlugin(opts = {}) {
                 }
             } catch (err) {
                 errors.push("Signature verification error: " + err.message);
+            }
+        }
+        
+        // v3.6.4: optional payment binding checks against the signed message (fail: closed)
+        if (callOpts.expectedWallet !== undefined) {
+            const wallet = hasTypedMessage ? (envelope.message.wallet ?? envelope.wallet) : envelope.wallet;
+            if (typeof wallet !== "string" || wallet.toLowerCase() !== String(callOpts.expectedWallet).toLowerCase()) {
+                errors.push("expectedWallet does not match signed wallet");
+            }
+        }
+        if (hasTypedMessage && callOpts.expectedTaskNonce !== undefined) {
+            if (typeof envelope.message.taskNonce !== "string" || envelope.message.taskNonce.toLowerCase() !== String(callOpts.expectedTaskNonce).toLowerCase()) {
+                errors.push("expectedTaskNonce does not match signed taskNonce");
+            }
+        }
+        if (hasTypedMessage && callOpts.minLeaseSliceUsdcMicros !== undefined) {
+            try {
+                const slice = BigInt(envelope.message.leaseSliceUsdcMicros);
+                const min = BigInt(callOpts.minLeaseSliceUsdcMicros);
+                if (slice < min) {
+                    errors.push("leaseSliceUsdcMicros is below the expected minimum");
+                }
+            } catch {
+                errors.push("leaseSliceUsdcMicros is not a valid unsigned integer");
+            }
+        }
+        if (callOpts.expectedVerifyingContract !== undefined) {
+            const verifyingContract = envelope.domain.verifyingContract;
+            if (typeof verifyingContract !== "string" || verifyingContract.toLowerCase() !== String(callOpts.expectedVerifyingContract).toLowerCase()) {
+                errors.push("expectedVerifyingContract does not match domain.verifyingContract");
             }
         }
         
@@ -822,8 +888,21 @@ export function createElizaTandaTrustPlugin(opts = {}) {
                     const lease = ctx.params?.lease || ctx.state?.lease;
                     if (!lease) throw new Error("Lease object required");
                     
+                    // v3.6.4 hardening: never spread caller controlled callOpts (nowSec,
+                    // remoteVerify, ...) into local verification. Build binding options
+                    // from explicit ctx.params fields only.
+                    const params = ctx.params || {};
+                    const bindingOpts = {};
+                    const expectedWallet = params.expectedWallet ?? params.wallet;
+                    if (expectedWallet !== undefined) bindingOpts.expectedWallet = expectedWallet;
+                    const expectedTaskNonce = params.expectedTaskNonce ?? params.taskNonce;
+                    if (expectedTaskNonce !== undefined) bindingOpts.expectedTaskNonce = expectedTaskNonce;
+                    const minLeaseSliceUsdcMicros = params.minLeaseSliceUsdcMicros ?? params.amountUsdcMicros;
+                    if (minLeaseSliceUsdcMicros !== undefined) bindingOpts.minLeaseSliceUsdcMicros = minLeaseSliceUsdcMicros;
+                    if (params.expectedVerifyingContract !== undefined) bindingOpts.expectedVerifyingContract = params.expectedVerifyingContract;
+                    
                     // Route through verifyTrustAttestation for fail: closed validation
-                    const result = await verifyTrustAttestation(lease, { remoteVerify: false, ...ctx.params?.callOpts });
+                    const result = await verifyTrustAttestation(lease, { remoteVerify: false, ...bindingOpts });
                     
                     if (!result.valid) {
                         return { valid: false, reason: result.errors.join("; "), errors: result.errors };
@@ -858,7 +937,8 @@ export function createElizaTandaTrustPlugin(opts = {}) {
                     
                     const hygiene = await checkWalletHygiene(wallet);
                     return {
-                        pass: hygiene.allowPayment,
+                        // v3.6.4: defense in depth; never trust allowPayment alone
+                        pass: Boolean(hygiene.allowPayment && !hygiene.quarantined && hygiene.effectiveCapUsdc > 0),
                         score: hygiene.score100,
                         band: hygiene.band,
                         reason: hygiene.refusalReason
@@ -1155,6 +1235,46 @@ export function verifyCovenantPayToBinding(acceptEntry, issuerKeysMeta = {}, opt
             const nowSec = opts.nowSec ?? Math.floor(Date.now() / 1000);
             if (!(Number(msg.expiresAt) > nowSec)) {
                 return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            
+            // v3.6.4: epoch binding validation for the USDC covenant permit
+            let epochIdBig;
+            try {
+                epochIdBig = parseStrictUint256(msg.epochId, 32);
+            } catch {
+                return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            if (epochIdBig < 1n) {
+                return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            
+            const prevEpochZapTxHash = msg.prevEpochZapTxHash;
+            if (typeof prevEpochZapTxHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(prevEpochZapTxHash)) {
+                return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            // Epoch 1 may reference the zero genesis hash; later epochs may not
+            if (epochIdBig > 1n && /^0x0+$/.test(prevEpochZapTxHash.slice(2))) {
+                return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+            }
+            
+            const expectedEpochId = issuerKeysMeta.currentEpochId ?? opts.expectedEpochId;
+            if (expectedEpochId !== undefined && expectedEpochId !== null) {
+                let expectedEpochBig;
+                try {
+                    expectedEpochBig = parseStrictUint256(expectedEpochId, 32);
+                } catch {
+                    return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+                }
+                if (expectedEpochBig !== epochIdBig) {
+                    return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+                }
+            }
+            
+            const expectedPrevEpochZapTxHash = issuerKeysMeta.prevEpochZapTxHash ?? opts.expectedPrevEpochZapTxHash;
+            if (expectedPrevEpochZapTxHash !== undefined && expectedPrevEpochZapTxHash !== null) {
+                if (typeof expectedPrevEpochZapTxHash !== "string" || expectedPrevEpochZapTxHash.toLowerCase() !== prevEpochZapTxHash.toLowerCase()) {
+                    return { ok: false, code: "ERR_COVENANT_BYPASS_UNVERIFIED" };
+                }
             }
             
             // Recover signer from signature

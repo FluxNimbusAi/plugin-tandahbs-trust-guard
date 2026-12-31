@@ -8,15 +8,15 @@ Standalone ElizaOS plugin providing trust scoring, wallet verification, and comp
 npm install github:FluxNimbusAi/plugin-tandahbs-trust-guard
 ```
 
-### Hardened HTTPS Release Tarball (v3.6.3)
+### Hardened HTTPS Release Tarball (v3.6.4)
 
-For verified integrity installs via the v3.6.3 release tarball:
+For verified integrity installs via the v3.6.4 release tarball:
 
 ```bash
-curl -fsSL https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard/releases/download/v3.6.3/tandabill-plugin-tandahbs-trust-guard-3.6.3.tgz -o tandabill-plugin-tandahbs-trust-guard-3.6.3.tgz
-sha256sum tandabill-plugin-tandahbs-trust-guard-3.6.3.tgz
-# Expected SHA-256 published on GitHub Release v3.6.3 page
-npm install ./tandabill-plugin-tandahbs-trust-guard-3.6.3.tgz
+curl -fsSL https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard/releases/download/v3.6.4/tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz -o tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
+sha256sum tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
+# Expected SHA-256 published on GitHub Release v3.6.4 page
+npm install ./tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
 ```
 
 Previous releases:

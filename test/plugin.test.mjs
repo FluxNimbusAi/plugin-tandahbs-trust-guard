@@ -22,8 +22,13 @@ import {
     verifyCovenantSeal,
     computeRcclSolvencyCeilingUsd,
     computeWorkingCapitalMarginRatio,
-    micro_sandbox_hba_usdc,
-    computeMicroSandboxHbaUsdc
+    micro_sandbox_hba_usdc, 
+    computeMicroSandboxHbaUsdc,
+    X_TANDAHBS_CHALLENGE_HEADER,
+    buildTandaHbsChallengeHeader,
+    buildX402V2ResourceQuote,
+    erc8004VerifyAgent,
+    erc8183EvaluateEscrowTriad
 } from "../src/index.mjs";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -31,14 +36,14 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-describe("plugin-tandahbs-trust-guard v3.6.5", () => {
+describe("plugin-tandahbs-trust-guard v3.6.6", () => {
     
     // === Basic exports and structure ===
     
     test("exports createElizaTandaTrustPlugin factory", () => {
         const plugin = createElizaTandaTrustPlugin({});
         assert.equal(plugin.name, "plugin-tandahbs-trust-guard");
-        assert.equal(plugin.version, "3.6.5");
+        assert.equal(plugin.version, "3.6.6");
     });
     
     test("supports 6 eip155 networks", () => {
@@ -415,7 +420,7 @@ describe("plugin-tandahbs-trust-guard v3.6.5", () => {
     test("accepts injected fetchFn without error", () => {
         const mockFetch = async (url) => ({ status: 200, ok: true });
         const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
-        assert.equal(plugin.version, "3.6.5");
+        assert.equal(plugin.version, "3.6.6");
     });
     
     // === Law S0 dash check ===
@@ -672,7 +677,7 @@ test('catalog entry schema validation', async () => {
     const catalog = JSON.parse(raw);
     
     assert.ok(catalog.id === 'tandahbs-trust-guard');
-    assert.ok(catalog.version === '3.6.5');
+    assert.ok(catalog.version === '3.6.6');
     assert.ok(catalog.source === 'store');
     assert.ok(catalog.kind === 'plugin');
     assert.ok(catalog.subtype === 'blockchain');
@@ -965,4 +970,65 @@ describe("R38 Pass 3 parity", () => {
     test("computeMicroSandboxHbaUsdc unknown band B3 returns 0", () => {
         assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B3", humanVerified: true }), 0);
     });
+
+    // === v3.6.6 Spend-Policy Hooks Tests ===
+
+    test("X_TANDAHBS_CHALLENGE_HEADER is defined", () => {
+        assert.equal(X_TANDAHBS_CHALLENGE_HEADER, "X-TandaHBS-Challenge");
+    });
+
+    test("buildTandaHbsChallengeHeader returns valid JSON", () => {
+        const header = buildTandaHbsChallengeHeader({ reasonCode: "ERR_TEST" });
+        const parsed = JSON.parse(header);
+        assert.equal(parsed.schema, "tandahbs-challenge/v1");
+        assert.equal(parsed.tool, "tandahbs_raise_hand");
+        assert.equal(parsed.reason_code, "ERR_TEST");
+    });
+
+    test("buildX402V2ResourceQuote returns valid quote", () => {
+        const quote = buildX402V2ResourceQuote({ amount_micros: "5000" });
+        assert.equal(quote.x402Version, 2);
+        assert.equal(quote.header, "PAYMENT-REQUIRED");
+        assert.equal(quote.amount_micros, "5000");
+        assert.equal(quote.accepts.length, 3);
+    });
+
+    test("erc8004VerifyAgent rejects caller-supplied issuers", () => {
+        const result = erc8004VerifyAgent({ issuers: ["0x123"] }, {});
+        assert.equal(result.ok, false);
+        assert.equal(result.veto_code, "ERR_CALLER_ISSUER_SPOOF");
+    });
+
+    test("erc8004VerifyAgent rejects attester prefix", () => {
+        const result = erc8004VerifyAgent({ issuer: "0x881d8ef5abc" }, {});
+        assert.equal(result.ok, false);
+        assert.equal(result.veto_code, "ERR_REJECTED_ATTESTER");
+    });
+
+    test("erc8004VerifyAgent accepts ratified attester", () => {
+        const result = erc8004VerifyAgent({ issuer: RATIFIED_ATTESTERS[0] }, {});
+        assert.equal(result.ok, true);
+        assert.equal(result.safe_to_pay, true);
+    });
+
+    test("erc8183EvaluateEscrowTriad approves valid triad", () => {
+        const result = erc8183EvaluateEscrowTriad({
+            client: { wallet: "0xaaa", sponsorCommitment: "commit1", clusterId: "cluster1" },
+            provider: { wallet: "0xbbb", sponsorCommitment: "commit2", clusterId: "cluster2" },
+            evaluator: { wallet: "0xccc", sponsorCommitment: "commit3", clusterId: "cluster3", verifiedFloorBp: 6500 }
+        });
+        assert.equal(result.approved, true);
+        assert.equal(result.safe_to_settle, true);
+    });
+
+    test("erc8183EvaluateEscrowTriad rejects floor below 6000", () => {
+        const result = erc8183EvaluateEscrowTriad({
+            client: { wallet: "0xaaa", sponsorCommitment: "commit1", clusterId: "cluster1" },
+            provider: { wallet: "0xbbb", sponsorCommitment: "commit2", clusterId: "cluster2" },
+            evaluator: { wallet: "0xccc", sponsorCommitment: "commit3", clusterId: "cluster3", verifiedFloorBp: 5500 }
+        });
+        assert.equal(result.approved, false);
+        assert.equal(result.veto_code, "ERR_FLOOR_BELOW_6000_BP");
+    });
+
 });

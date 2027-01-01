@@ -17,7 +17,13 @@ import {
     computeCovenantPayeePermitDigest,
     verifyCovenantPayToBinding,
     RATIFIED_ATTESTERS,
-    REJECTED_ATTESTER_PREFIXES
+    REJECTED_ATTESTER_PREFIXES,
+    ERR_COVENANT_SEAL_BROKEN,
+    verifyCovenantSeal,
+    computeRcclSolvencyCeilingUsd,
+    computeWorkingCapitalMarginRatio,
+    micro_sandbox_hba_usdc,
+    computeMicroSandboxHbaUsdc
 } from "../src/index.mjs";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -25,14 +31,14 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-describe("plugin-tandahbs-trust-guard v3.6.4", () => {
+describe("plugin-tandahbs-trust-guard v3.6.5", () => {
     
     // === Basic exports and structure ===
     
     test("exports createElizaTandaTrustPlugin factory", () => {
         const plugin = createElizaTandaTrustPlugin({});
         assert.equal(plugin.name, "plugin-tandahbs-trust-guard");
-        assert.equal(plugin.version, "3.6.4");
+        assert.equal(plugin.version, "3.6.5");
     });
     
     test("supports 6 eip155 networks", () => {
@@ -409,7 +415,7 @@ describe("plugin-tandahbs-trust-guard v3.6.4", () => {
     test("accepts injected fetchFn without error", () => {
         const mockFetch = async (url) => ({ status: 200, ok: true });
         const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
-        assert.equal(plugin.version, "3.6.4");
+        assert.equal(plugin.version, "3.6.5");
     });
     
     // === Law S0 dash check ===
@@ -666,7 +672,7 @@ test('catalog entry schema validation', async () => {
     const catalog = JSON.parse(raw);
     
     assert.ok(catalog.id === 'tandahbs-trust-guard');
-    assert.ok(catalog.version === '3.6.4');
+    assert.ok(catalog.version === '3.6.5');
     assert.ok(catalog.source === 'store');
     assert.ok(catalog.kind === 'plugin');
     assert.ok(catalog.subtype === 'blockchain');
@@ -868,4 +874,95 @@ describe("v3.6.4 security hardening", () => {
     });
 });
 
+});
+
+describe("R38 Pass 3 parity", () => {
+    test("verifyCovenantSeal passes exact 500 bps", () => {
+        const r = verifyCovenantSeal({ epochCovenantHonored: true, grossWldWei: "10000", torch0WldWei: "500" });
+        assert.equal(r.ok, true);
+        assert.equal(r.code, "COVENANT_SEAL_OK");
+        assert.equal(r.torch0_bps, 500);
+    });
+
+    test("verifyCovenantSeal passes zero gross", () => {
+        const r = verifyCovenantSeal({ epochCovenantHonored: true, grossWldWei: "0", torch0WldWei: "0" });
+        assert.equal(r.ok, true);
+        assert.equal(r.code, "COVENANT_SEAL_OK");
+    });
+
+    test("verifyCovenantSeal fails when epoch covenant not honored", () => {
+        const r = verifyCovenantSeal({ epochCovenantHonored: false, grossWldWei: "10000", torch0WldWei: "500" });
+        assert.equal(r.ok, false);
+        assert.equal(r.code, ERR_COVENANT_SEAL_BROKEN);
+    });
+
+    test("verifyCovenantSeal fails below 500 bps and reports min_required", () => {
+        const r = verifyCovenantSeal({ epochCovenantHonored: true, grossWldWei: "10001", torch0WldWei: "500" });
+        assert.equal(r.ok, false);
+        assert.equal(r.code, ERR_COVENANT_SEAL_BROKEN);
+        assert.equal(r.min_required_torch0_wld_wei, "501");
+    });
+
+    test("computeRcclSolvencyCeilingUsd caps ratio at 0.8", () => {
+        const r = computeRcclSolvencyCeilingUsd({ historical30dTwapUsd: 1000, ratioCap: 0.99 });
+        assert.equal(r.ceiling_usd, 800);
+        assert.equal(r.ratio_cap, 0.8);
+        assert.equal(r.mark_to_market_extrapolation, false);
+        assert.equal(r.orthogonality, "d(PoT)/d(Spend)==0");
+    });
+
+    test("computeRcclSolvencyCeilingUsd floors negative twap to 0", () => {
+        const r = computeRcclSolvencyCeilingUsd({ historical30dTwapUsd: -50 });
+        assert.equal(r.ceiling_usd, 0);
+    });
+
+    test("computeWorkingCapitalMarginRatio at or below floor is 1", () => {
+        assert.equal(computeWorkingCapitalMarginRatio(0), 1.0);
+        assert.equal(computeWorkingCapitalMarginRatio(1200), 1.0);
+    });
+
+    test("computeWorkingCapitalMarginRatio decays above floor", () => {
+        const mid = computeWorkingCapitalMarginRatio(5600);
+        assert.ok(mid > 0 && mid < 1, `expected 0 < ${mid} < 1`);
+    });
+
+    test("computeWorkingCapitalMarginRatio at max floor is 0", () => {
+        assert.equal(computeWorkingCapitalMarginRatio(10000), 0);
+    });
+
+    test("micro_sandbox_hba_usdc constants", () => {
+        assert.equal(micro_sandbox_hba_usdc.B1, 10);
+        assert.equal(micro_sandbox_hba_usdc.B2, 25);
+        assert.equal(micro_sandbox_hba_usdc.unbound, 0);
+    });
+
+    test("computeMicroSandboxHbaUsdc unbound always 0", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B1" }), 0);
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B2" }), 0);
+    });
+
+    test("computeMicroSandboxHbaUsdc humanVerified bound", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B1", humanVerified: true }), 10);
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B2", humanVerified: true }), 25);
+    });
+
+    test("computeMicroSandboxHbaUsdc agentBookVerified bound", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B1", agentBookVerified: true }), 10);
+    });
+
+    test("computeMicroSandboxHbaUsdc kznPasses bound", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B2", kznPasses: 1 }), 25);
+    });
+
+    test("computeMicroSandboxHbaUsdc quarantined returns 0", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B2", humanVerified: true, isQuarantined: true }), 0);
+    });
+
+    test("computeMicroSandboxHbaUsdc degraded returns 0", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B1", humanVerified: true, degraded: true }), 0);
+    });
+
+    test("computeMicroSandboxHbaUsdc unknown band B3 returns 0", () => {
+        assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B3", humanVerified: true }), 0);
+    });
 });

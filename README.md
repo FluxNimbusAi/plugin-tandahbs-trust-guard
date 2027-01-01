@@ -98,6 +98,16 @@ MIT License. See LICENSE file for details.
 }
 ```
 
+### Coinbase AgentKit Action Provider (v3.6.7)
+
+```js
+import { createTandaHbsAgentKitActionProvider } from "@tandabill/plugin-tandahbs-trust-guard";
+const provider = createTandaHbsAgentKitActionProvider();
+provider.getActions(); // check_wallet, evaluate_escrow_triad, x402_quote
+// x402_quote settles only native Base Circle USDC 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
+// Legacy USDbC is rejected with ERR_LEGACY_USDBC_REJECTED; usdcToTorch0 stays 0
+```
+
 ### Coinbase AgentKit x402 v2
 
 ```json

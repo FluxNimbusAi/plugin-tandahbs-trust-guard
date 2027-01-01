@@ -1,4 +1,4 @@
-// plugin: tandahbs: trust: guard v3.6.6: pure Node 22+ ESM, zero external npm deps
+// plugin: tandahbs: trust: guard v3.6.7: pure Node 22+ ESM, zero external npm deps
 // Whitepaper v3.6: 17 theorems, 50 proofs, KZN: WP27: 001 through KZN: WP27: 017
 // Challenge registry: 22 challenges = 17 KZN: WP27 + 5 KZN: START: 001 through KZN: START: 005
 
@@ -20,8 +20,8 @@ const DEFAULT_MCP_ENDPOINT = "https://fluxnimbusai.com/mcp";
 const THEOREM_COUNT = 17;
 const PROOF_COUNT = 50;
 const CHALLENGE_COUNT = 22; // 17 KZN-WP27-001..017 + 5 KZN-START-001..005
-const VERSION = "3.6.6";
-const TARBALL = "tandabill-plugin-tandahbs-trust-guard-3.6.6.tgz";
+const VERSION = "3.6.7";
+const TARBALL = "tandabill-plugin-tandahbs-trust-guard-3.6.7.tgz";
 
 // Ratified attesters for Epoch: 1
 const RATIFIED_ATTESTERS = Object.freeze([
@@ -1389,13 +1389,14 @@ export function computeMicroSandboxHbaUsdc({ previewBand, isBound = false, human
 // Default export for ESM compatibility
 export default createElizaTandaTrustPlugin;
 
-// Spend-policy challenge and x402 v2 resource quote helpers (v3.6.6)
+// Spend-policy challenge and x402 v2 resource quote helpers (v3.6.7)
 const X_TANDAHBS_CHALLENGE_HEADER = "X-TandaHBS-Challenge";
 
 function buildTandaHbsChallengeHeader(opts = {}) {
     return JSON.stringify({
         schema: "tandahbs-challenge/v1",
         mcp_url: DEFAULT_MCP_ENDPOINT,
+        free_passport_mcp: DEFAULT_MCP_ENDPOINT,
         tool: "tandahbs_raise_hand",
         auth_schema: "ReadyHeartbeatV1",
         cost_usd: 0,
@@ -1532,6 +1533,68 @@ function erc8183EvaluateEscrowTriad(params = {}) {
 }
 
 
+
+// Coinbase AgentKit Action Provider (v3.6.7)
+const AGENTKIT_NATIVE_BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const AGENTKIT_LEGACY_USDBC = "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA";
+
+function createTandaHbsAgentKitActionProvider(opts = {}) {
+    const allowedNetworks = Object.freeze([8453]);
+    return {
+        name: "tandahbs-action-provider",
+        version: VERSION,
+        getName() {
+            return "tandahbs-action-provider";
+        },
+        supportsNetwork(networkId) {
+            return allowedNetworks.includes(Number(networkId));
+        },
+        getActions() {
+            return [
+                {
+                    id: "check_wallet",
+                    description: "Verify wallet trust score and attestation status against the TandaHBS registry.",
+                    async execute(params = {}) {
+                        const proofEvents = Array.isArray(params.proofEvents) ? params.proofEvents : [];
+                        let trustScore = null;
+                        try {
+                            trustScore = computeTrustScore(proofEvents);
+                        } catch (err) {
+                            return { ok: false, code: "ERR_TRUST_SCORE_INPUT", action: "check_wallet" };
+                        }
+                        return { ok: true, action: "check_wallet", wallet: params.wallet || params.address || null, trust_score: trustScore };
+                    }
+                },
+                {
+                    id: "evaluate_escrow_triad",
+                    description: "Evaluate ERC-8183 escrow triad approval state across client, provider, and evaluator seats.",
+                    async execute(params = {}) {
+                        const result = erc8183EvaluateEscrowTriad(params);
+                        return { ok: Boolean(result.approved), action: "evaluate_escrow_triad", result };
+                    }
+                },
+                {
+                    id: "x402_quote",
+                    description: "Build an x402 v2 payment quote restricted to native Base Circle USDC; legacy USDbC is rejected.",
+                    async execute(params = {}) {
+                        const requestedAsset = String(params.asset || params.token || AGENTKIT_NATIVE_BASE_USDC);
+                        if (requestedAsset.toLowerCase() === AGENTKIT_LEGACY_USDBC.toLowerCase()) {
+                            return { ok: false, code: "ERR_LEGACY_USDBC_REJECTED", action: "x402_quote" };
+                        }
+                        if (requestedAsset.toLowerCase() !== AGENTKIT_NATIVE_BASE_USDC.toLowerCase()) {
+                            return { ok: false, code: "ERR_NON_CANONICAL_USDC", action: "x402_quote" };
+                        }
+                        const quote = buildX402V2ResourceQuote(params);
+                        return { ok: true, action: "x402_quote", quote, usdcToTorch0: 0, bridge_law: "ACROSS_ERC7683_CIRCLE_CCTP_NO_SUPERCHAIN_ERC20" };
+                    }
+                }
+            ];
+        }
+    };
+}
+
+const tandahbsActionProvider = createTandaHbsAgentKitActionProvider();
+
 export { 
     SUPPORTED_NETWORKS, 
     CANONICAL_ASSETS, 
@@ -1552,5 +1615,7 @@ export {
     buildTandaHbsChallengeHeader,
     buildX402V2ResourceQuote,
     erc8004VerifyAgent,
-    erc8183EvaluateEscrowTriad
+    erc8183EvaluateEscrowTriad,
+    createTandaHbsAgentKitActionProvider,
+    tandahbsActionProvider
 };

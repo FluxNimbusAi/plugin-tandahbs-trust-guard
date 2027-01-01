@@ -28,7 +28,10 @@ import {
     buildTandaHbsChallengeHeader,
     buildX402V2ResourceQuote,
     erc8004VerifyAgent,
-    erc8183EvaluateEscrowTriad
+    erc8183EvaluateEscrowTriad,
+    createTandaHbsAgentKitActionProvider,
+    tandahbsActionProvider,
+    MCP_ENDPOINT
 } from "../src/index.mjs";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -36,14 +39,14 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-describe("plugin-tandahbs-trust-guard v3.6.6", () => {
+describe("plugin-tandahbs-trust-guard v3.6.7", () => {
     
     // === Basic exports and structure ===
     
     test("exports createElizaTandaTrustPlugin factory", () => {
         const plugin = createElizaTandaTrustPlugin({});
         assert.equal(plugin.name, "plugin-tandahbs-trust-guard");
-        assert.equal(plugin.version, "3.6.6");
+        assert.equal(plugin.version, "3.6.7");
     });
     
     test("supports 6 eip155 networks", () => {
@@ -420,7 +423,7 @@ describe("plugin-tandahbs-trust-guard v3.6.6", () => {
     test("accepts injected fetchFn without error", () => {
         const mockFetch = async (url) => ({ status: 200, ok: true });
         const plugin = createElizaTandaTrustPlugin({ fetchFn: mockFetch });
-        assert.equal(plugin.version, "3.6.6");
+        assert.equal(plugin.version, "3.6.7");
     });
     
     // === Law S0 dash check ===
@@ -677,7 +680,7 @@ test('catalog entry schema validation', async () => {
     const catalog = JSON.parse(raw);
     
     assert.ok(catalog.id === 'tandahbs-trust-guard');
-    assert.ok(catalog.version === '3.6.6');
+    assert.ok(catalog.version === '3.6.7');
     assert.ok(catalog.source === 'store');
     assert.ok(catalog.kind === 'plugin');
     assert.ok(catalog.subtype === 'blockchain');
@@ -971,7 +974,7 @@ describe("R38 Pass 3 parity", () => {
         assert.equal(computeMicroSandboxHbaUsdc({ previewBand: "B3", humanVerified: true }), 0);
     });
 
-    // === v3.6.6 Spend-Policy Hooks Tests ===
+    // === v3.6.7 Spend-Policy Hooks Tests ===
 
     test("X_TANDAHBS_CHALLENGE_HEADER is defined", () => {
         assert.equal(X_TANDAHBS_CHALLENGE_HEADER, "X-TandaHBS-Challenge");
@@ -1029,6 +1032,79 @@ describe("R38 Pass 3 parity", () => {
         });
         assert.equal(result.approved, false);
         assert.equal(result.veto_code, "ERR_FLOOR_BELOW_6000_BP");
+    });
+
+    // === v3.6.7 AgentKit Action Provider Tests ===
+
+    test("buildTandaHbsChallengeHeader includes free_passport_mcp equal to DEFAULT_MCP_ENDPOINT", () => {
+        const header = buildTandaHbsChallengeHeader({ reasonCode: "ERR_TEST" });
+        const parsed = JSON.parse(header);
+        assert.equal(parsed.free_passport_mcp, MCP_ENDPOINT);
+        assert.equal(parsed.mcp_url, MCP_ENDPOINT);
+    });
+
+    test("createTandaHbsAgentKitActionProvider exposes getName supportsNetwork getActions", () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        assert.equal(provider.getName(), "tandahbs-action-provider");
+        assert.equal(typeof provider.supportsNetwork, "function");
+        assert.equal(typeof provider.getActions, "function");
+        assert.equal(provider.supportsNetwork(8453), true);
+        assert.equal(provider.supportsNetwork(1), false);
+    });
+
+    test("tandahbsActionProvider singleton is a valid action provider", () => {
+        assert.equal(tandahbsActionProvider.getName(), "tandahbs-action-provider");
+        assert.ok(Array.isArray(tandahbsActionProvider.getActions()));
+    });
+
+    test("x402_quote allows native Base Circle USDC with usdcToTorch0 zero", async () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        const actions = provider.getActions();
+        const quoteAction = actions.find(a => a.id === "x402_quote");
+        const result = await quoteAction.execute({ asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" });
+        assert.equal(result.ok, true);
+        assert.equal(result.usdcToTorch0, 0);
+        assert.equal(result.bridge_law, "ACROSS_ERC7683_CIRCLE_CCTP_NO_SUPERCHAIN_ERC20");
+    });
+
+    test("x402_quote rejects legacy USDbC with ERR_LEGACY_USDBC_REJECTED", async () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        const actions = provider.getActions();
+        const quoteAction = actions.find(a => a.id === "x402_quote");
+        const result = await quoteAction.execute({ asset: "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA" });
+        assert.equal(result.ok, false);
+        assert.equal(result.code, "ERR_LEGACY_USDBC_REJECTED");
+    });
+
+    test("x402_quote defaults to native Base Circle USDC when no asset supplied", async () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        const actions = provider.getActions();
+        const quoteAction = actions.find(a => a.id === "x402_quote");
+        const result = await quoteAction.execute({});
+        assert.equal(result.ok, true);
+        assert.equal(result.usdcToTorch0, 0);
+    });
+
+    test("check_wallet action returns trust score", async () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        const actions = provider.getActions();
+        const walletAction = actions.find(a => a.id === "check_wallet");
+        const result = await walletAction.execute({ wallet: "0xaaa" });
+        assert.equal(result.ok, true);
+        assert.equal(result.action, "check_wallet");
+    });
+
+    test("evaluate_escrow_triad action approves valid triad", async () => {
+        const provider = createTandaHbsAgentKitActionProvider();
+        const actions = provider.getActions();
+        const triadAction = actions.find(a => a.id === "evaluate_escrow_triad");
+        const result = await triadAction.execute({
+            client: { wallet: "0xaaa", sponsorCommitment: "commit1", clusterId: "cluster1" },
+            provider: { wallet: "0xbbb", sponsorCommitment: "commit2", clusterId: "cluster2" },
+            evaluator: { wallet: "0xccc", sponsorCommitment: "commit3", clusterId: "cluster3", verifiedFloorBp: 6500 }
+        });
+        assert.equal(result.ok, true);
+        assert.equal(result.result.approved, true);
     });
 
 });

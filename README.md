@@ -1,5 +1,7 @@
 # TandaHBS Trust Guard Plugin for ElizaOS
 
+[![Glama MCP Score](https://glama.ai/mcp/connectors/io.github.FluxNimbusAi/tandahbs-trust-bureau/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.FluxNimbusAi/tandahbs-trust-bureau)
+
 Standalone ElizaOS plugin providing trust scoring, wallet verification, and compliance checking across multiple chains.
 
 ## Installation
@@ -15,7 +17,8 @@ For verified integrity installs via the v3.6.4 release tarball:
 ```bash
 curl -fsSL https://github.com/FluxNimbusAi/plugin-tandahbs-trust-guard/releases/download/v3.6.4/tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz -o tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
 sha256sum tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
-# Expected SHA-256 published on GitHub Release v3.6.4 page
+# Expected SHA-256 (23,509 bytes): 8a481c7713909736007259d6dcd07b770454fb671eccb3770e0a1436b016934d
+echo "8a481c7713909736007259d6dcd07b770454fb671eccb3770e0a1436b016934d  tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz" | sha256sum -c
 npm install ./tandabill-plugin-tandahbs-trust-guard-3.6.4.tgz
 ```
 
@@ -61,6 +64,10 @@ Pre-staged registry configuration available at: `registry/eliza-v2-curated-catal
 
 This file contains the canonical plugin metadata for ElizaOS marketplace submission.
 
+## Glama MCP Connector Discovery
+
+- Live Glama Connector: https://glama.ai/mcp/connectors/io.github.FluxNimbusAi/tandahbs-trust-bureau (12 zero-key MCP 1.1.0 tools at https://fluxnimbusai.com/mcp, including direct check_submission_status status polling).
+
 ## Testing
 
 Run the test suite:
@@ -69,7 +76,7 @@ Run the test suite:
 node --test test/plugin.test.mjs
 ```
 
-All 46 tests should pass, covering unit tests, integration tests, and end-to-end validation scenarios.
+All 61 tests pass, covering unit tests, integration tests, and end-to-end validation scenarios.
 
 ## License
 

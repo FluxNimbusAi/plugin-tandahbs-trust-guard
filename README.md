@@ -81,3 +81,49 @@ All 61 tests pass, covering unit tests, integration tests, and end-to-end valida
 ## License
 
 MIT License. See LICENSE file for details.
+
+
+## Spend-Policy Hooks (Privy, Coinbase AgentKit, AWS Bedrock AgentCore)
+
+### Privy Wallet Integration
+
+```json
+{
+  "privy_wallet": {
+    "challenge_header": "X-TandaHBS-Challenge",
+    "auth_schema": "ReadyHeartbeatV1",
+    "cost_usd": 0,
+    "est_ms": 1900
+  }
+}
+```
+
+### Coinbase AgentKit x402 v2
+
+```json
+{
+  "x402_version": 2,
+  "header": "PAYMENT-REQUIRED",
+  "resource": "tandahbs://x402/micro_1c",
+  "amount_usd": 0.01,
+  "asset": "USDC",
+  "accepts_networks": ["eip155:8453", "eip155:137", "eip155:480"]
+}
+```
+
+### AWS Bedrock AgentCore
+
+```json
+{
+  "agentcore_policy": {
+    "erc8004_validation": "FAIL-CLOSED anti-spoof with issuer whitelist",
+    "erc8183_escrow_triad": "3 distinct wallets, commitments, clusters; floor >= 6000 bp"
+  }
+}
+```
+
+### ERC-8004/8183 Summary
+
+ERC-8004: Caller-supplied issuer fields trigger ERR_CALLER_ISSUER_SPOOF. Only guardOpts.issuers or RATIFIED_ATTESTERS whitelist accepted. Rejected prefixes blocked before whitelist check.
+
+ERC-8183: Escrow triad requires 3 distinct wallets, 3 distinct sponsor commitments, 3 distinct cluster IDs, and evaluator verifiedFloorBp >= 6000. Missing judgment layer flagged as TandaHBS-3Seat-Evaluator.

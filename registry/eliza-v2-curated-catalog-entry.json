@@ -3,7 +3,7 @@
   "name": "TandaHBS Trust Guard",
   "description": "Zero-dependency TandaHBS wallet trust hygiene and EIP-712 TrustAttestationV2/v4 x402 lease verifier across 6 chains and 7 canonical assets.",
   "npmName": "@tandabill/plugin-tandahbs-trust-guard",
-  "version": "3.6.5",
+  "version": "3.6.6",
   "releaseStream": "latest",
   "source": "store",
   "tags": [
